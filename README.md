@@ -12,7 +12,10 @@ Consulte a [compatibilidade oficial Android Studio/AGP](https://developer.androi
 
 ## Backend local
 
-Suba API e banco no computador de desenvolvimento com `docker compose -f docker-compose.local.yml up --build`. A base usada no emulador é `http://10.0.2.2:8080/`; `localhost` dentro do emulador aponta para o próprio emulador. A hospedagem Render está indisponível no momento. O projeto Android usa essa base local em `RetrofitClient`.
+Abra este módulo no Android Studio, selecione um emulador e execute o app. Para usar os fluxos conectados, deixe uma instância independente da API Java acessível em `localhost:8080` no computador. A base do emulador é `http://10.0.2.2:8080/`; `localhost` dentro do emulador aponta para o próprio emulador. A hospedagem Render está indisponível no momento. O projeto Android usa essa base local em `RetrofitClient`.
+
+O manifesto aponta para `@xml/network_security_config`. O recurso principal mantém cleartext bloqueado; o recurso de debug sobrepõe essa regra e permite HTTP somente para `10.0.2.2`, necessário à API local no emulador. Essa exceção não se aplica a release. Para aparelho físico, `10.0.2.2` não funciona: é preciso usar o IP de rede local da máquina e uma configuração de desenvolvimento adequada.
+
 
 O `RetrofitClient` existente adiciona `Authorization: Bearer` nas chamadas autenticadas. O JWT vence em uma hora e não há refresh; a camada de rede encerra a sessão em 401. Em 429, respeite `Retry-After`; chamadas de login/chat também tratam o limite na tela.
 
@@ -31,7 +34,7 @@ Use contas fictícias criadas no banco local. O cadastro de clientes depende de 
 
 No emulador, abra **Extended controls → Camera** e escolha uma webcam ou cena virtual. Se a câmera estiver escura, habilite uma fonte de câmera nas configurações do emulador. O app pede permissão de câmera em runtime; também é possível escolher pela galeria/seletor do sistema.
 
-Fotos de perfil de Cliente, Empresa e Admin ficam somente no armazenamento interno do app (`filesDir`), em arquivo associado ao `id` recebido em `/v1/auth/me`. Logout mantém a foto; “Remover foto” apaga. Esses perfis não têm rota de imagem na API. Profissional continua usando a foto da API (`PATCH /v1/profissionais/{id}/perfil` e `GET /v1/profissionais/{id}/foto`). A carteirinha profissional é enviada como multipart PNG/JPEG até 5 MB. O chat Android envia áudio M4A/MP4 até 10 MB.
+Fotos de perfil de Cliente, Empresa e Admin ficam somente no armazenamento interno do app (`filesDir`), em arquivo associado ao `id` recebido em `/v1/auth/me`. Logout mantém a foto; “Remover foto” apaga. Esses perfis não têm rota de imagem na API. Profissional continua usando a foto da API (`PATCH /v1/profissionais/{id}/perfil` e `GET /v1/profissionais/{id}/foto`). A carteirinha profissional é enviada como multipart PNG/JPEG até 5 MB. O chat Android grava M4A/MP4 até 10 MB e chama POST /v1/chat/transcricao; a transcrição é inserida no campo de mensagem para revisão, sem envio automático.
 
 ## Compilar
 

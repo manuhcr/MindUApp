@@ -63,6 +63,17 @@ public class DashboardBeneficiario extends AppCompatActivity {
     private ImageView navImediato;
     private ImageView navPerfil;
 
+
+
+
+
+
+
+
+
+
+
+
     private BlurTarget blurTargetDashboard;
 
     private ProfissionaisAdapter profissionaisAdapter;

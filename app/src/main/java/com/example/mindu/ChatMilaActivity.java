@@ -8,6 +8,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
 import android.view.View;
 import android.widget.Button;
 import android.widget.EditText;
@@ -27,6 +28,7 @@ import com.example.mindu.api.RetrofitClient;
 import com.example.mindu.api.chat.ChatRequest;
 import com.example.mindu.api.chat.ChatResponse;
 import com.example.mindu.api.chat.ChatTurn;
+import com.example.mindu.api.chat.TranscriptionResponse;
 import com.google.gson.Gson;
 
 import java.io.File;
@@ -60,7 +62,7 @@ public class ChatMilaActivity extends AppCompatActivity {
     private TextView status;
     private MensagemAdapter adapter;
     private ApiService api;
-    private Call<ChatResponse> pendingCall;
+    private Call<?> pendingCall;
     private MediaRecorder recorder;
     private File audioFile;
     private boolean recording;
@@ -129,8 +131,9 @@ public class ChatMilaActivity extends AppCompatActivity {
         input.setText("");
         int typingPosition = adicionarDigitando();
         setBusy(true, "Enviando mensagem...");
-        pendingCall = api.enviarMensagem(new ChatRequest(text, history));
-        pendingCall.enqueue(new Callback<ChatResponse>() {
+        Call<ChatResponse> call = api.enviarMensagem(new ChatRequest(text, history));
+        pendingCall = call;
+        call.enqueue(new Callback<ChatResponse>() {
             @Override public void onResponse(Call<ChatResponse> call, Response<ChatResponse> response) {
                 if (!estaAtiva()) return;
                 if (response.isSuccessful() && response.body() != null
@@ -230,39 +233,39 @@ public class ChatMilaActivity extends AppCompatActivity {
     }
 
     private void enviarAudioGravado(File file) {
-        List<ChatTurn> history = historicoAtual();
-        int typingPosition = adicionarDigitando();
-        setBusy(true, "Enviando áudio para a Mila…");
+        setBusy(true, "Transcrevendo áudio…");
         RequestBody audioBody = RequestBody.create(MediaType.parse("audio/mp4"), file);
         MultipartBody.Part audioPart = MultipartBody.Part.createFormData("file", file.getName(), audioBody);
-        RequestBody historyPart = RequestBody.create(MediaType.parse("text/plain"), new Gson().toJson(history));
-        pendingCall = api.enviarAudio(audioPart, null, historyPart);
-        pendingCall.enqueue(new Callback<ChatResponse>() {
-            @Override public void onResponse(Call<ChatResponse> call, Response<ChatResponse> response) {
-                if (!estaAtiva()) { file.delete(); return; }
+        Call<TranscriptionResponse> call = api.transcreverAudio(audioPart);
+        pendingCall = call;
+        call.enqueue(new Callback<TranscriptionResponse>() {
+            @Override public void onResponse(Call<TranscriptionResponse> call, Response<TranscriptionResponse> response) {
                 file.delete();
+                if (!estaAtiva()) return;
+                setBusy(false, "Chat de bem-estar");
                 if (response.isSuccessful() && response.body() != null) {
-                    ChatResponse result = response.body();
-                    removerDigitando(typingPosition);
-                    String transcription = result.getTranscription();
-                    if (transcription != null && !transcription.trim().isEmpty()) {
-                        messages.add(new ChatTurn("user", transcription.trim()));
+                    String transcription = response.body().getTranscription();
+                    if (transcription == null || transcription.trim().isEmpty()) {
+                        Toast.makeText(ChatMilaActivity.this, "A Mila não retornou uma transcrição. Tente novamente.", Toast.LENGTH_LONG).show();
+                        return;
                     }
-                    if (result.getResponse() != null && !result.getResponse().trim().isEmpty()) {
-                        messages.add(new ChatTurn("assistant", result.getResponse().trim()));
-                    }
-                    atualizarLista();
-                    setBusy(false, "Chat de bem-estar");
+                    String current = input.getText().toString().trim();
+                    String combined = current.isEmpty()
+                            ? transcription.trim()
+                            : current + " " + transcription.trim();
+                    input.setText(combined);
+                    input.setSelection(combined.length());
+                    input.requestFocus();
+                    status.setText("Transcrição inserida. Revise e envie quando quiser.");
+                    InputMethodManager keyboard = (InputMethodManager) getSystemService(INPUT_METHOD_SERVICE);
+                    if (keyboard != null) keyboard.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT);
                 } else {
-                    removerDigitando(typingPosition);
-                    setBusy(false, "Chat de bem-estar");
                     tratarErro(response.code(), response.headers(), response.errorBody());
                 }
             }
-            @Override public void onFailure(Call<ChatResponse> call, Throwable error) {
+            @Override public void onFailure(Call<TranscriptionResponse> call, Throwable error) {
                 file.delete();
                 if (!estaAtiva() || call.isCanceled()) return;
-                removerDigitando(typingPosition);
                 setBusy(false, "Chat de bem-estar");
                 mostrarFalhaRede(error);
             }
@@ -329,6 +332,8 @@ public class ChatMilaActivity extends AppCompatActivity {
             message = "A Mila está indisponível no momento. Tente novamente em instantes.";
         } else if (code == 413) {
             message = "O áudio passou do limite de 10 MB.";
+        } else if (code == 415) {
+            message = "O formato do áudio não é aceito.";
         } else if (code == 422 || code == 400) {
             message = "A Mila não conseguiu entender o conteúdo. Tente outra gravação ou mensagem.";
         } else {

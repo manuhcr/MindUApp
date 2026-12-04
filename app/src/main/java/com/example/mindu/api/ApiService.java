@@ -2,6 +2,7 @@ package com.example.mindu.api;
 
 import com.example.mindu.api.chat.ChatRequest;
 import com.example.mindu.api.chat.ChatResponse;
+import com.example.mindu.api.chat.TranscriptionResponse;
 import com.example.mindu.api.empresas.EmpresaDaMatriculaResponse;
 import com.example.mindu.api.empresas.EmpresaRequest;
 import com.example.mindu.api.empresas.EmpresaResponse;
@@ -61,6 +62,10 @@ public interface ApiService {
             @Part("message") RequestBody message,
             @Part("history") RequestBody historyJson
     );
+
+    @Multipart
+    @POST("v1/chat/transcricao")
+    Call<TranscriptionResponse> transcreverAudio(@Part MultipartBody.Part file);
 
     @GET("v1/auth/me")
     Call<MinhaContaResponse> minhaConta();
